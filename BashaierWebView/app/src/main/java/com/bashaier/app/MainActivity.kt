@@ -104,7 +104,7 @@ class MainActivity : Activity() {
             builtInZoomControls = false
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "$userAgentString BashaierAndroidApp/1.0"
+            
         }
 
         webView.webViewClient = object : WebViewClient() {
