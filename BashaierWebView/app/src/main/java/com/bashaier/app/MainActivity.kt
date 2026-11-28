@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -11,11 +12,13 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -28,6 +31,9 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private lateinit var errorText: TextView
+    private lateinit var debugText: TextView
+    private val debugLines = mutableListOf<String>()
+    private var isDebug = false
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     companion object {
@@ -40,6 +46,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isDebug = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         window.statusBarColor = GREEN
         window.navigationBarColor = GREEN
 
@@ -67,8 +74,18 @@ class MainActivity : Activity() {
         root.addView(webView, FrameLayout.LayoutParams(-1, -1))
         root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
         root.addView(errorText, FrameLayout.LayoutParams(-1, -1))
+        debugText = TextView(this).apply {
+            textSize = 11f
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(android.graphics.Color.argb(210, 0, 0, 0))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            visibility = View.GONE
+            setOnClickListener { visibility = View.GONE }
+        }
+        root.addView(debugText, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         setContentView(root)
 
+        if (isDebug) WebView.setWebContentsDebuggingEnabled(true)
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
@@ -102,7 +119,12 @@ class MainActivity : Activity() {
                 CookieManager.getInstance().flush()
             }
 
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                debugLog("HTTP ${errorResponse?.statusCode} ${request?.url}")
+            }
+
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                debugLog("ERR ${error?.description} ${request?.url}")
                 if (request?.isForMainFrame == true) {
                     progress.visibility = View.GONE
                     errorText.visibility = View.VISIBLE
@@ -116,6 +138,13 @@ class MainActivity : Activity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                if (consoleMessage != null && consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    debugLog("JS: ${consoleMessage.message()}")
+                }
+                return false
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progress.progress = newProgress
                 progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
@@ -180,6 +209,17 @@ class MainActivity : Activity() {
         }
 
         if (savedInstanceState != null) webView.restoreState(savedInstanceState) else loadHome()
+    }
+
+    // Debug builds only: shows failed requests and JS errors at the bottom. Tap it to hide.
+    private fun debugLog(msg: String) {
+        if (!isDebug) return
+        runOnUiThread {
+            debugLines.add(msg.take(160))
+            while (debugLines.size > 8) debugLines.removeAt(0)
+            debugText.text = debugLines.joinToString("\n")
+            debugText.visibility = View.VISIBLE
+        }
     }
 
     private fun applyInsets(root: View) {
