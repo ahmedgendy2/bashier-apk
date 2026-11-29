@@ -104,7 +104,6 @@ class MainActivity : Activity() {
             builtInZoomControls = false
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
-            
         }
 
         webView.webViewClient = object : WebViewClient() {
